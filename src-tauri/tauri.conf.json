@@ -35,7 +35,7 @@
       "icons/128x128@2x.png",
       "icons/icon.png"
     ],
-    "category": "Network",
+    "category": "SocialNetworking",
     "shortDescription": "Fast desktop client for OdinMeet video meetings, chat, and calendar.",
     "longDescription": "OdinMeet Desktop wraps the full OdinMeet web experience in a lightweight Rust/Tauri v2 native Linux shell with system tray support, single-instance focus, native notifications, and odinmeet:// deep links.",
     "linux": {

@@ -1,0 +1,86 @@
+name: Build Linux .deb (Tauri v2)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout OdinMeet_Desktop
+        uses: actions/checkout@v4
+
+      - name: Checkout OdinMeet_Frontend_Web
+        uses: actions/checkout@v4
+        with:
+          repository: OdinMeet/OdinMeet_Frontend_Web
+          ref: main
+          path: frontend
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Linux Tauri v2 system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            libxdo-dev \
+            build-essential \
+            curl \
+            wget \
+            file
+
+      - name: Build OdinMeet Frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE || 'https://odinmeet-api.sauritlab.xyz' }}
+          VITE_LIVEKIT_URL: ${{ vars.VITE_LIVEKIT_URL || 'wss://odinmeet-zhitytki.livekit.cloud' }}
+          VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY || '' }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Tauri v2 .deb package
+        run: npx --yes @tauri-apps/cli@^2 build --bundles deb
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OdinMeet-Linux-deb
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/deb/*.deb
+          generate_release_notes: true

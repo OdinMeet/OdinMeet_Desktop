@@ -1,0 +1,129 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, WindowEvent,
+};
+use tauri_plugin_deep_link::DeepLinkExt;
+
+static TRAY_READY: AtomicBool = AtomicBool::new(false);
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn navigate_route(app: &AppHandle, route: &str) {
+    show_main_window(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let safe = route.replace('\\', "").replace('"', "");
+        let script = format!(
+            "if (window.location.pathname !== \"{safe}\") {{ window.history.pushState({{}}, '', \"{safe}\"); window.dispatchEvent(new PopStateEvent('popstate')); }}"
+        );
+        let _ = window.eval(&script);
+    }
+}
+
+fn handle_deep_link_url(app: &AppHandle, raw_url: &str) {
+    if let Some(rest) = raw_url.strip_prefix("odinmeet://") {
+        let trimmed = rest.trim_matches('/');
+        if !trimmed.is_empty() {
+            let route = format!("/{trimmed}");
+            navigate_route(app, &route);
+            return;
+        }
+    }
+    show_main_window(app);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            for arg in args.iter().skip(1) {
+                if arg.starts_with("odinmeet://") {
+                    handle_deep_link_url(app, arg);
+                    return;
+                }
+            }
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .setup(|app| {
+            // Register deep link handler for incoming odinmeet:// URIs
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    handle_deep_link_url(&handle, url.as_str());
+                }
+            });
+
+            // Build native system tray menu (Open, Chats, Meetings, Calendar, Quit)
+            let open_item = MenuItem::with_id(app, "open", "Open OdinMeet", true, None::<&str>)?;
+            let chats_item = MenuItem::with_id(app, "chats", "Chats", true, None::<&str>)?;
+            let meetings_item = MenuItem::with_id(app, "meetings", "Meetings", true, None::<&str>)?;
+            let calendar_item = MenuItem::with_id(app, "calendar", "Calendar", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit OdinMeet", true, None::<&str>)?;
+
+            let tray_menu = Menu::with_items(
+                app,
+                &[
+                    &open_item,
+                    &chats_item,
+                    &meetings_item,
+                    &calendar_item,
+                    &sep,
+                    &quit_item,
+                ],
+            )?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("odinmeet-tray")
+                .menu(&tray_menu)
+                .tooltip("OdinMeet")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => show_main_window(app),
+                    "chats" => navigate_route(app, "/chats"),
+                    "meetings" => navigate_route(app, "/meetings"),
+                    "calendar" => navigate_route(app, "/calendar"),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+
+            if tray_builder.build(app).is_ok() {
+                TRAY_READY.store(true, Ordering::Relaxed);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Keep OdinMeet alive in the system tray when closing the window if tray is available
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if TRAY_READY.load(Ordering::Relaxed) {
+                    let _ = window.hide();
+                    api.prevent_close();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running OdinMeet Desktop");
+}

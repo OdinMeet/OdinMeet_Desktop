@@ -1,0 +1,13 @@
+{
+  "name": "odinmeet-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "OdinMeet Linux Desktop Client (Tauri v2 + Rust)",
+  "scripts": {
+    "tauri": "tauri",
+    "build:deb": "tauri build --bundles deb"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

@@ -6,6 +6,8 @@ use tauri::{
 };
 use tauri_plugin_deep_link::DeepLinkExt;
 
+mod livekit_bridge;
+
 static TRAY_READY: AtomicBool = AtomicBool::new(false);
 
 fn show_main_window(app: &AppHandle) {
@@ -54,6 +56,15 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
+        .manage(livekit_bridge::LiveKitManager::default())
+        .invoke_handler(tauri::generate_handler![
+            livekit_bridge::lk_connect,
+            livekit_bridge::lk_disconnect,
+            livekit_bridge::lk_set_mic_enabled,
+            livekit_bridge::lk_set_camera_enabled,
+            livekit_bridge::lk_publish_data,
+            livekit_bridge::lk_get_state,
+        ])
         .setup(|app| {
             // Enable WebRTC, MediaStream, and camera/mic permissions in Linux WebKitGTK
             #[cfg(target_os = "linux")]

@@ -55,6 +55,26 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
+            // Enable WebRTC, MediaStream, and camera/mic permissions in Linux WebKitGTK
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.with_webview(|webview| {
+                    use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
+                    let wk = webview.inner();
+                    if let Some(settings) = wk.settings() {
+                        settings.set_enable_media_stream(true);
+                        settings.set_enable_webrtc(true);
+                        settings.set_enable_mediasource(true);
+                        settings.set_enable_encrypted_media(true);
+                        settings.set_media_playback_requires_user_gesture(false);
+                    }
+                    wk.connect_permission_request(|_wv, request| {
+                        request.allow();
+                        true
+                    });
+                });
+            }
+
             // Register deep link handler for incoming odinmeet:// URIs
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {

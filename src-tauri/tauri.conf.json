@@ -44,7 +44,8 @@
           "libwebkit2gtk-4.1-0",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-bad",
-          "gstreamer1.0-libav"
+          "gstreamer1.0-libav",
+          "gstreamer1.0-nice"
         ],
         "section": "net",
         "priority": "optional"

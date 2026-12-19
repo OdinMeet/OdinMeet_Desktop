@@ -39,3 +39,4 @@ npm --prefix frontend run build
 npm install
 npm run build:deb
 ```
+https://github.com/OdinMeet/OdinMeet_Desktop/releases/download/v1.0.0/OdinMeet_1.0.0_amd64.deb

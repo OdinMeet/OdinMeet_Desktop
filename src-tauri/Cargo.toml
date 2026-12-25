@@ -21,7 +21,15 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-livekit = "0.14"
+livekit = "=0.14.0"
+livekit-api = "=0.12.2"
+livekit-common = "=0.2.3"
+livekit-data-stream = "=0.3.3"
+livekit-datatrack = "=0.4.0"
+livekit-protocol = "=0.12.0"
+livekit-rpc = "=0.4.3"
+livekit-signaling = "=0.4.2"
+livekit-token = "=0.6.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 futures-util = "0.3"
 base64 = "0.22"

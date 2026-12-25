@@ -19,8 +19,14 @@ jobs:
       - name: Checkout OdinMeet_Desktop
         uses: actions/checkout@v4
 
-      - name: Checkout OdinMeet_Frontend_Web
-        run: git clone --depth 1 --branch main https://github.com/OdinMeet/OdinMeet_Frontend_Web.git frontend
+      - name: Checkout OdinMeet_Web
+        uses: actions/checkout@v4
+        with:
+          repository: OdinMeet/OdinMeet_Web
+          ref: main
+          path: frontend
+          ssh-key: ${{ secrets.FRONTEND_DEPLOY_KEY }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

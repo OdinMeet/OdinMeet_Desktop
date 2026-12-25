@@ -18,14 +18,36 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+fn is_allowed_deep_link_route(route: &str) -> bool {
+    if route.is_empty()
+        || route.len() > 256
+        || !route.starts_with('/')
+        || route.contains("..")
+        || route.chars().any(|c| c.is_control() || c == '\\')
+    {
+        return false;
+    }
+    let path_only = route.split(['?', '#']).next().unwrap_or("");
+    matches!(
+        path_only,
+        "/" | "/chats" | "/meetings" | "/calendar" | "/login" | "/join"
+    ) || path_only.starts_with("/chats/")
+        || path_only.starts_with("/meetings/")
+        || path_only.starts_with("/join/")
+}
+
 fn navigate_route(app: &AppHandle, route: &str) {
+    if !is_allowed_deep_link_route(route) {
+        return;
+    }
     show_main_window(app);
     if let Some(window) = app.get_webview_window("main") {
-        let safe = route.replace('\\', "").replace('"', "");
-        let script = format!(
-            "if (window.location.pathname !== \"{safe}\") {{ window.history.pushState({{}}, '', \"{safe}\"); window.dispatchEvent(new PopStateEvent('popstate')); }}"
-        );
-        let _ = window.eval(&script);
+        if let Ok(json_route) = serde_json::to_string(route) {
+            let script = format!(
+                "if ((window.location.pathname + window.location.search) !== {json_route}) {{ window.history.pushState({{}}, '', {json_route}); window.dispatchEvent(new PopStateEvent('popstate')); }}"
+            );
+            let _ = window.eval(&script);
+        }
     }
 }
 
@@ -34,8 +56,10 @@ fn handle_deep_link_url(app: &AppHandle, raw_url: &str) {
         let trimmed = rest.trim_matches('/');
         if !trimmed.is_empty() {
             let route = format!("/{trimmed}");
-            navigate_route(app, &route);
-            return;
+            if is_allowed_deep_link_route(&route) {
+                navigate_route(app, &route);
+                return;
+            }
         }
     }
     show_main_window(app);
@@ -79,8 +103,20 @@ pub fn run() {
                         settings.set_enable_encrypted_media(true);
                         settings.set_media_playback_requires_user_gesture(false);
                     }
-                    wk.connect_permission_request(|_wv, request| {
-                        request.allow();
+                    wk.connect_permission_request(|wv, request| {
+                        let uri = wv.uri().map(|u| u.to_string()).unwrap_or_default();
+                        let trusted_origin = uri.starts_with("tauri://localhost")
+                            || uri.starts_with("http://tauri.localhost")
+                            || uri.starts_with("https://tauri.localhost");
+                        let is_user_media = {
+                            use webkit2gtk::glib::object::ObjectExt;
+                            request.is::<webkit2gtk::UserMediaPermissionRequest>()
+                        };
+                        if trusted_origin && is_user_media {
+                            request.allow();
+                        } else {
+                            request.deny();
+                        }
                         true
                     });
                 });

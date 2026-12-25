@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://odinmeet-api.sauritlab.xyz wss://odinmeet-api.sauritlab.xyz wss://*.livekit.cloud https://*.livekit.cloud https://api.giphy.com https://*.amazonaws.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https:; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {

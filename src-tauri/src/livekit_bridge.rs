@@ -189,17 +189,31 @@ fn spawn_video_emitter(
                 continue;
             }
 
-            let max_w: u32 = 360;
-            let (dst_w, dst_h) = if src_w > max_w {
-                let h = ((src_h as u64 * max_w as u64) / src_w as u64).max(1) as u32;
-                (max_w & !1, h & !1)
+            let max_dim: u32 = 360;
+            let (dst_w, dst_h) = if src_w > max_dim || src_h > max_dim {
+                if src_w >= src_h {
+                    let h = ((src_h as u64 * max_dim as u64) / src_w as u64).max(2) as u32;
+                    (max_dim & !1, h & !1)
+                } else {
+                    let w = ((src_w as u64 * max_dim as u64) / src_h as u64).max(2) as u32;
+                    (w & !1, max_dim & !1)
+                }
             } else {
                 (src_w, src_h)
             };
-            let dst_w = dst_w.max(2);
-            let dst_h = dst_h.max(2);
+            let dst_w = dst_w.clamp(2, max_dim);
+            let dst_h = dst_h.clamp(2, max_dim);
 
-            let mut rgba = vec![0u8; (dst_w * dst_h * 4) as usize];
+            let Some(buf_len) = (dst_w as usize)
+                .checked_mul(dst_h as usize)
+                .and_then(|px| px.checked_mul(4))
+            else {
+                continue;
+            };
+            if buf_len > (max_dim as usize * max_dim as usize * 4) {
+                continue;
+            }
+            let mut rgba = vec![0u8; buf_len];
             buffer.to_argb(
                 VideoFormatType::ABGR,
                 &mut rgba,
@@ -238,6 +252,18 @@ pub async fn lk_connect(
     url: String,
     token: String,
 ) -> Result<Vec<NativeParticipantInfo>, String> {
+    let trimmed_url = url.trim();
+    let allowed_url = trimmed_url.starts_with("wss://")
+        || (cfg!(debug_assertions)
+            && (trimmed_url.starts_with("ws://localhost")
+                || trimmed_url.starts_with("ws://127.0.0.1")));
+    if !allowed_url || trimmed_url.len() > 512 {
+        return Err("LiveKit server URL must use wss://".to_string());
+    }
+    if token.trim().is_empty() || token.len() > 8192 {
+        return Err("Invalid LiveKit access token".to_string());
+    }
+
     if let Some(old) = state.session.lock().await.take() {
         cleanup_session(old).await;
     }
